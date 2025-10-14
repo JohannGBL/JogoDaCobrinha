@@ -1,0 +1,389 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Jogo da Cobrinha</title>
+    <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+    <div class="game-container">
+        <div class="header">
+            <h1>Jogo da Cobrinha</h1>
+            <p>Controle a cobrinha, coma a comida e evite bater nas paredes e em si mesma!</p>
+        </div>
+        
+        <div class="game-board">
+            <canvas id="gameCanvas" width="400" height="400"></canvas>
+            <div class="game-over" id="gameOver">
+                <h2>Game Over!</h2>
+                <p id="finalScore">Sua pontuação: 0</p>
+                <button class="start-btn" id="restartBtn">Jogar Novamente</button>
+            </div>
+        </div>
+        
+        <div class="score-container">
+            <div class="score">
+                <span>Pontuação</span>
+                <div class="score-value" id="score">0</div>
+            </div>
+            <div class="high-score">
+                <span>Recorde</span>
+                <div class="high-score-value" id="highScore">0</div>
+            </div>
+        </div>
+        
+        <div class="controls">
+            <div class="buttons">
+                <button class="btn btn-up" id="upBtn">↑</button>
+                <button class="btn btn-left" id="leftBtn">←</button>
+                <button class="btn btn-right" id="rightBtn">→</button>
+                <button class="btn btn-down" id="downBtn">↓</button>
+            </div>
+            <button class="start-btn" id="startBtn">Iniciar Jogo</button>
+        </div>
+        
+        <div class="instructions">
+            <h3>Como Jogar</h3>
+            <ul>
+                <li>Use as setas do teclado ou os botões na tela para controlar a cobrinha</li>
+                <li>Coma a comida vermelha para crescer e ganhar pontos</li>
+                <li>Evite bater nas paredes e no próprio corpo</li>
+                <li>Quanto mais você comer, mais rápido a cobrinha ficará!</li>
+            </ul>
+        </div>
+    </div>
+
+    <script>
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        const scoreElement = document.getElementById('score');
+        const highScoreElement = document.getElementById('highScore');
+        const startBtn = document.getElementById('startBtn');
+        const restartBtn = document.getElementById('restartBtn');
+        const gameOverScreen = document.getElementById('gameOver');
+        const finalScoreElement = document.getElementById('finalScore');
+
+        const upBtn = document.getElementById('upBtn');
+        const downBtn = document.getElementById('downBtn');
+        const leftBtn = document.getElementById('leftBtn');
+        const rightBtn = document.getElementById('rightBtn');
+  
+        const gridSize = 20;
+        const gridWidth = Math.floor(canvas.width / gridSize);
+        const gridHeight = Math.floor(canvas.height / gridSize);
+
+        let snake = [];
+        let food = {};
+        let direction = 'right';
+        let nextDirection = 'right';
+        let gameSpeed = 120;
+        let score = 0;
+        let highScore = localStorage.getItem('snakeHighScore') || 0;
+        let gameRunning = false;
+        let gameLoop;
+        
+        function init() {
+
+            canvas.width = 400;
+            canvas.height = 400;
+         
+            highScoreElement.textContent = highScore;
+            
+            startBtn.addEventListener('click', startGame);
+            restartBtn.addEventListener('click', startGame);
+            
+            document.addEventListener('keydown', handleKeyDown);
+            
+            upBtn.addEventListener('click', () => changeDirection('up'));
+            downBtn.addEventListener('click', () => changeDirection('down'));
+            leftBtn.addEventListener('click', () => changeDirection('left'));
+            rightBtn.addEventListener('click', () => changeDirection('right'));
+            
+            drawInitialScreen();
+        }
+        
+        function drawInitialScreen() {
+            ctx.fillStyle = '#0d1b2a';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            ctx.fillStyle = '#4CAF50';
+            ctx.font = '24px Arial';
+            ctx.textAlign = 'center';
+            ctx.fillText('Jogo da Cobrinha', canvas.width / 2, canvas.height / 2 - 30);
+            
+            ctx.fillStyle = '#FFFFFF';
+            ctx.font = '16px Arial';
+            ctx.fillText('Clique em "Iniciar Jogo" para começar!', canvas.width / 2, canvas.height / 2 + 20);
+        }
+        
+        // Iniciar o jogo
+        function startGame() {
+            // Resetar variáveis do jogo
+            snake = [
+                {x: 5, y: 10},
+                {x: 4, y: 10},
+                {x: 3, y: 10}
+            ];
+            direction = 'right';
+            nextDirection = 'right';
+            score = 0;
+            gameSpeed = 120;
+            scoreElement.textContent = score;
+            
+            // Gerar comida
+            generateFood();
+            
+            // Esconder tela de game over
+            gameOverScreen.classList.remove('active');
+            
+            // Iniciar o loop do jogo
+            gameRunning = true;
+            if (gameLoop) clearInterval(gameLoop);
+            gameLoop = setInterval(update, gameSpeed);
+            
+            // Desenhar o estado inicial
+            draw();
+        }
+        
+        // Atualizar o estado do jogo
+        function update() {
+            if (!gameRunning) return;
+            
+            // Atualizar direção
+            direction = nextDirection;
+            
+            // Calcular nova posição da cabeça
+            const head = {...snake[0]};
+            
+            switch(direction) {
+                case 'up':
+                    head.y -= 1;
+                    break;
+                case 'down':
+                    head.y += 1;
+                    break;
+                case 'left':
+                    head.x -= 1;
+                    break;
+                case 'right':
+                    head.x += 1;
+                    break;
+            }
+            
+            // Verificar colisão com as paredes
+            if (head.x < 0 || head.x >= gridWidth || head.y < 0 || head.y >= gridHeight) {
+                gameOver();
+                return;
+            }
+            
+            // Verificar colisão com o próprio corpo
+            for (let i = 0; i < snake.length; i++) {
+                if (snake[i].x === head.x && snake[i].y === head.y) {
+                    gameOver();
+                    return;
+                }
+            }
+            
+            // Adicionar nova cabeça
+            snake.unshift(head);
+            
+            // Verificar se comeu a comida
+            if (head.x === food.x && head.y === food.y) {
+                // Aumentar pontuação
+                score += 10;
+                scoreElement.textContent = score;
+                
+                // Gerar nova comida
+                generateFood();
+                
+                // Aumentar velocidade a cada 50 pontos
+                if (score % 50 === 0 && gameSpeed > 60) {
+                    gameSpeed -= 5;
+                    clearInterval(gameLoop);
+                    gameLoop = setInterval(update, gameSpeed);
+                }
+            } else {
+                // Remover cauda se não comeu
+                snake.pop();
+            }
+            
+            // Desenhar o jogo
+            draw();
+        }
+        
+        // Desenhar o jogo
+        function draw() {
+            // Limpar o canvas
+            ctx.fillStyle = '#0d1b2a';
+            ctx.fillRect(0, 0, canvas.width, canvas.height);
+            
+            // Desenhar grade
+            ctx.strokeStyle = '#1b263b';
+            ctx.lineWidth = 0.5;
+            for (let x = 0; x < canvas.width; x += gridSize) {
+                ctx.beginPath();
+                ctx.moveTo(x, 0);
+                ctx.lineTo(x, canvas.height);
+                ctx.stroke();
+            }
+            for (let y = 0; y < canvas.height; y += gridSize) {
+                ctx.beginPath();
+                ctx.moveTo(0, y);
+                ctx.lineTo(canvas.width, y);
+                ctx.stroke();
+            }
+            
+            // Desenhar a cobrinha
+            snake.forEach((segment, index) => {
+                if (index === 0) {
+                    // Cabeça da cobrinha
+                    ctx.fillStyle = '#4CAF50';
+                } else {
+                    // Corpo da cobrinha
+                    ctx.fillStyle = '#8BC34A';
+                }
+                
+                ctx.fillRect(segment.x * gridSize, segment.y * gridSize, gridSize, gridSize);
+                
+                // Detalhes da cobrinha
+                ctx.strokeStyle = '#2E7D32';
+                ctx.lineWidth = 1;
+                ctx.strokeRect(segment.x * gridSize, segment.y * gridSize, gridSize, gridSize);
+                
+                // Olhos na cabeça
+                if (index === 0) {
+                    ctx.fillStyle = '#000';
+                    const eyeSize = gridSize / 5;
+                    
+                    // Posicionar os olhos baseado na direção
+                    let leftEyeX, leftEyeY, rightEyeX, rightEyeY;
+                    
+                    switch(direction) {
+                        case 'up':
+                            leftEyeX = segment.x * gridSize + gridSize / 3 - eyeSize / 2;
+                            leftEyeY = segment.y * gridSize + gridSize / 3 - eyeSize / 2;
+                            rightEyeX = segment.x * gridSize + 2 * gridSize / 3 - eyeSize / 2;
+                            rightEyeY = segment.y * gridSize + gridSize / 3 - eyeSize / 2;
+                            break;
+                        case 'down':
+                            leftEyeX = segment.x * gridSize + gridSize / 3 - eyeSize / 2;
+                            leftEyeY = segment.y * gridSize + 2 * gridSize / 3 - eyeSize / 2;
+                            rightEyeX = segment.x * gridSize + 2 * gridSize / 3 - eyeSize / 2;
+                            rightEyeY = segment.y * gridSize + 2 * gridSize / 3 - eyeSize / 2;
+                            break;
+                        case 'left':
+                            leftEyeX = segment.x * gridSize + gridSize / 3 - eyeSize / 2;
+                            leftEyeY = segment.y * gridSize + gridSize / 3 - eyeSize / 2;
+                            rightEyeX = segment.x * gridSize + gridSize / 3 - eyeSize / 2;
+                            rightEyeY = segment.y * gridSize + 2 * gridSize / 3 - eyeSize / 2;
+                            break;
+                        case 'right':
+                            leftEyeX = segment.x * gridSize + 2 * gridSize / 3 - eyeSize / 2;
+                            leftEyeY = segment.y * gridSize + gridSize / 3 - eyeSize / 2;
+                            rightEyeX = segment.x * gridSize + 2 * gridSize / 3 - eyeSize / 2;
+                            rightEyeY = segment.y * gridSize + 2 * gridSize / 3 - eyeSize / 2;
+                            break;
+                    }
+                    
+                    ctx.fillRect(leftEyeX, leftEyeY, eyeSize, eyeSize);
+                    ctx.fillRect(rightEyeX, rightEyeY, eyeSize, eyeSize);
+                }
+            });
+            
+            // Desenhar a comida
+            ctx.fillStyle = '#FF5252';
+            ctx.beginPath();
+            const foodCenterX = food.x * gridSize + gridSize / 2;
+            const foodCenterY = food.y * gridSize + gridSize / 2;
+            ctx.arc(foodCenterX, foodCenterY, gridSize / 2 - 2, 0, Math.PI * 2);
+            ctx.fill();
+            
+            // Detalhes da comida
+            ctx.fillStyle = '#FF8A80';
+            ctx.beginPath();
+            ctx.arc(foodCenterX - 3, foodCenterY - 3, gridSize / 6, 0, Math.PI * 2);
+            ctx.fill();
+        }
+        
+        // Gerar comida em posição aleatória
+        function generateFood() {
+            let newFood;
+            let foodOnSnake;
+            
+            do {
+                foodOnSnake = false;
+                newFood = {
+                    x: Math.floor(Math.random() * gridWidth),
+                    y: Math.floor(Math.random() * gridHeight)
+                };
+                
+                // Verificar se a comida não está em cima da cobrinha
+                for (let segment of snake) {
+                    if (segment.x === newFood.x && segment.y === newFood.y) {
+                        foodOnSnake = true;
+                        break;
+                    }
+                }
+            } while (foodOnSnake);
+            
+            food = newFood;
+        }
+        
+        // Manipular teclas pressionadas
+        function handleKeyDown(e) {
+            if (!gameRunning) return;
+            
+            switch(e.key) {
+                case 'ArrowUp':
+                    if (direction !== 'down') changeDirection('up');
+                    break;
+                case 'ArrowDown':
+                    if (direction !== 'up') changeDirection('down');
+                    break;
+                case 'ArrowLeft':
+                    if (direction !== 'right') changeDirection('left');
+                    break;
+                case 'ArrowRight':
+                    if (direction !== 'left') changeDirection('right');
+                    break;
+            }
+        }
+        
+        // Mudar direção
+        function changeDirection(newDirection) {
+            if (!gameRunning) return;
+            
+            // Prevenir movimento reverso
+            if (
+                (newDirection === 'up' && direction !== 'down') ||
+                (newDirection === 'down' && direction !== 'up') ||
+                (newDirection === 'left' && direction !== 'right') ||
+                (newDirection === 'right' && direction !== 'left')
+            ) {
+                nextDirection = newDirection;
+            }
+        }
+        
+        // Fim de jogo
+        function gameOver() {
+            gameRunning = false;
+            clearInterval(gameLoop);
+            
+            // Atualizar recorde se necessário
+            if (score > highScore) {
+                highScore = score;
+                highScoreElement.textContent = highScore;
+                localStorage.setItem('snakeHighScore', highScore);
+            }
+            
+            // Mostrar tela de game over
+            finalScoreElement.textContent = `Sua pontuação: ${score}`;
+            gameOverScreen.classList.add('active');
+        }
+        
+        // Inicializar o jogo quando a página carregar
+        window.onload = init;
+    </script>
+</body>
+</html>
